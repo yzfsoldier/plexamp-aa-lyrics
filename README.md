@@ -97,7 +97,7 @@ Plexamp's React Native UI reports the playback state to an Android media session
 2. A 200 ms tick determines the current line from the playback position.
 3. When the line changes, the media session gets a new title and subtitle. This only happens while Android Auto is connected.
 
-The Android Auto browse pages are also built by Plexamp's JavaScript and handed to Java as JSON (`AndroidCarBridge.completeScreen`). An artist page loads its albums with `/library/sections/<id>/all?type=9&artist.id=<id>`; `PopularTracks` spots that query and adds an entry whose ID is just `source` + `/library/sections/<id>/all?type=10&artist.id=<id>&group=title&sort=ratingCount:desc&limit=50`. Plexamp's generic loader opens that like any other list, and playback runs through Plexamp itself.
+The Android Auto browse pages are also built by Plexamp's JavaScript and handed to Java as JSON (`AndroidCarBridge.completeScreen`). An artist page is the answer to an ID like `source=<server>&key=/library/metadata/<artist>/children&type=artist`; the music library's section is remembered from the other pages Plexamp sends (home hubs, stations, `set-library`), which mention `/library/sections/<n>`. `PopularTracks` then adds an entry whose ID is just `source` + `/library/sections/<n>/all?type=10&artist.id=<artist>&group=title&sort=ratingCount:desc&limit=50`. Plexamp's generic loader opens that like any other list, and playback runs through Plexamp itself.
 
 | Path | Contents |
 |---|---|

@@ -28,11 +28,13 @@ import java.util.regex.Pattern;
  * Adds a "Popular Tracks" entry to artist pages in Android Auto.
  *
  * Plexamp's JavaScript builds every Android Auto page and hands it to the Java side as JSON
- * (AndroidCarBridge.completeScreen). An artist page lists the artist's albums, loaded with
- * {@code <section>/all?type=9&artist.id=<id>}; that query is visible in the answer (as
- * {@code containerKey} inside each album entry's ID, and as the page's key). From it we build the
- * query for the artist's tracks sorted by popularity – what Plex shows as "Popular tracks" – and
- * put a browsable entry for it at the top of the page.
+ * (AndroidCarBridge.completeScreen); the answer's {@code path} is the ID of the entry that was
+ * opened. An artist page answers an ID like
+ * {@code source=<server>&key=/library/metadata/<artist>/children&type=artist}. The query for the
+ * artist's tracks sorted by popularity – what Plex shows as "Popular tracks" – also needs the
+ * music library's section, which artist pages don't carry; it is remembered from the other pages
+ * Plexamp sends (home, stations, "set-library", ...), which mention {@code /library/sections/<n>}.
+ * The new entry is put at the top of the artist page.
  *
  * The entry's ID only carries {@code source} and {@code key}, exactly like Plexamp's own entries,
  * so opening it goes through Plexamp's generic loader and tapping a track uses Plexamp's normal
@@ -52,6 +54,19 @@ public final class PopularTracks {
     private static final Pattern PAGE_KEY = Pattern.compile("\"key\"\\s*:\\s*\"(/library/sections/[^\"]*)\"");
     private static final Pattern SERVER_SOURCE = Pattern.compile("\"source\"\\s*:\\s*\"((?:server|provider)://[^\"]*)\"");
     private static final Pattern ITEMS = Pattern.compile("\"items\"\\s*:\\s*\\[");
+    private static final Pattern PATH = Pattern.compile("\"(?:path|id)\"\\s*:\\s*\"([^\"]*)\"");
+    private static final Pattern ARTIST_CHILDREN = Pattern.compile("^/library/metadata/(\\d+)/children$");
+    private static final Pattern SECTION = Pattern.compile("/library/sections/(\\d+)(?![\\d])");
+
+    /** Music library section per server source, learned from the pages Plexamp sends. */
+    private static final Map<String, String> SECTIONS = new HashMap<String, String>();
+    private static volatile String lastSection;
+
+    /** For tests. */
+    static synchronized void reset() {
+        SECTIONS.clear();
+        lastSection = null;
+    }
 
     /** Shown in the car; German on German phones, English otherwise. */
     static String title() {
@@ -70,7 +85,9 @@ public final class PopularTracks {
      */
     public static String augment(String json) {
         try {
-            if (json == null || json.indexOf("artist.id") < 0) return json;   // cheap pre-check
+            if (json == null) return null;
+            learnSections(json);
+            if (json.indexOf("artist") < 0) return json;                      // cheap pre-check
 
             Matcher items = ITEMS.matcher(json);
             if (!items.find()) return json;
@@ -117,19 +134,67 @@ public final class PopularTracks {
 
     /** Finds section + artist + server source of an artist page, or null if this is not one. */
     static Artist findArtist(String json) {
-        // 1) containerKey + containerSource inside the album entries' IDs (most reliable)
-        Matcher m = DATA.matcher(json);
-        while (m.find()) {
-            Map<String, String> q = parseQuery(m.group(1));
+        // 1) the opened entry's ID: source=<server>&key=/library/metadata/<artist>/children&type=artist
+        Matcher p = PATH.matcher(json);
+        while (p.find()) {
+            Map<String, String> q = parseQuery(p.group(1));
+            if (!"artist".equals(q.get("type"))) continue;
+            String src = q.get("source");
+            if (src == null || src.length() == 0 || src.equals("offline")) return null;
+            Matcher m = ARTIST_CHILDREN.matcher(q.containsKey("key") ? q.get("key") : "");
+            if (!m.find()) continue;
+            String section = sectionFor(src);
+            if (section == null) {
+                System.out.println("PlexampLyricsMod: artist page " + m.group(1) + " but no music library seen yet");
+                return null;
+            }
+            return new Artist(section, m.group(1), src);
+        }
+        // 2) an album query (<section>/all?type=9&artist.id=<id>) inside the entries' IDs
+        Matcher d = DATA.matcher(json);
+        while (d.find()) {
+            Map<String, String> q = parseQuery(d.group(1));
             String src = q.containsKey("containerSource") ? q.get("containerSource") : q.get("source");
             Artist a = fromKey(q.get("containerKey"), src);
             if (a != null) return a;
         }
-        // 2) the page's own key, with the first server source on the page
+        // 3) the page's own key, with the first server source on the page
         Matcher k = PAGE_KEY.matcher(json);
         Matcher s = SERVER_SOURCE.matcher(json);
         if (k.find() && s.find()) return fromKey(k.group(1), s.group(1));
         return null;
+    }
+
+    /** Remembers which music library section each server uses (from keys like /library/sections/3/...). */
+    static void learnSections(String json) {
+        if (json.indexOf("library/sections") < 0 && json.indexOf("library%2Fsections") < 0) return;
+        Matcher d = DATA.matcher(json);
+        learnFrom(d);
+        learnFrom(PATH.matcher(json));
+    }
+
+    private static void learnFrom(Matcher m) {
+        while (m.find()) {
+            Map<String, String> q = parseQuery(m.group(1));
+            String src = q.get("source");
+            for (String field : new String[]{"key", "containerKey"}) {
+                String v = q.get(field);
+                if (v == null) continue;
+                Matcher sm = SECTION.matcher(v);
+                if (!sm.find()) continue;
+                String section = "/library/sections/" + sm.group(1);
+                String s = "containerKey".equals(field) && q.containsKey("containerSource") ? q.get("containerSource") : src;
+                synchronized (PopularTracks.class) {
+                    if (s != null && s.length() > 0 && !s.equals("offline") && !s.equals("x")) SECTIONS.put(s, section);
+                    lastSection = section;
+                }
+            }
+        }
+    }
+
+    static synchronized String sectionFor(String source) {
+        String s = SECTIONS.get(source);
+        return s != null ? s : lastSection;
     }
 
     static Artist fromKey(String key, String source) {
