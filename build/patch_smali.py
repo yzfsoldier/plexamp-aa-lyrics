@@ -14,6 +14,7 @@ a broken APK. Files that are already patched are detected and skipped.
 """
 import glob
 import os
+import re
 import sys
 
 HOOK = "Ltv/plex/labs/plexamp/lyrics/"
@@ -157,6 +158,23 @@ def patch_session_callback(root):
     return "ok"
 
 
+def patch_car_screens(root):
+    """AndroidCarBridge.completeScreenOnWorker: every Android Auto page passes PopularTracks.augment."""
+    f = find_class(root, "tv/plex/labs/plexamp/media/AndroidCarBridge")
+    s = open(f, encoding="utf-8").read()
+    if HOOK + "PopularTracks;->augment" in s:
+        return "already patched"
+    m = re.search(r"(\.method private final completeScreenOnWorker\(Ljava/lang/String;\)V\n\s*\.locals \d+\n)", s)
+    if not m:
+        raise PatchError("AndroidCarBridge.completeScreenOnWorker(String) not found")
+    hook = ("\n    invoke-static {p1}, Ltv/plex/labs/plexamp/lyrics/PopularTracks;->augment("
+            "Ljava/lang/String;)Ljava/lang/String;\n\n"
+            "    move-result-object p1\n")
+    s = s[:m.end()] + hook + s[m.end():]
+    open(f, "w", encoding="utf-8").write(s)
+    return "ok"
+
+
 def check_members(root):
     """Checks that fields the patch accesses via reflection still exist."""
     f = find_class(root, "tv/plex/labs/plexamp/media/AndroidCarBridge")
@@ -173,6 +191,7 @@ PATCHES = [
     ("MainActivity (settings)", patch_main_activity),
     ("CustomActions (button)", patch_custom_actions),
     ("PlexampSessionCallback (button press)", patch_session_callback),
+    ("AndroidCarBridge (popular tracks)", patch_car_screens),
     ("AndroidCarBridge (check fields)", check_members),
 ]
 

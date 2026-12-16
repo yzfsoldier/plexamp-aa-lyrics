@@ -19,6 +19,7 @@ This repo contains **no Plexamp code and no APK**. It contains only the patch an
 
   The selected mode is remembered across restarts.
 - **Car only.** On the phone, lock screen and notification everything stays as usual.
+- **Popular Tracks on artist pages.** Every artist page in Android Auto gets a "Popular Tracks" entry at the top (like the section in Plexamp's phone UI): the artist's 50 most popular tracks, sorted the way Plex ranks popularity. Opening and playing them goes through Plexamp's own loader and player.
 - **Settings dialog** via a shortcut on the app icon (long-press → "Lyrics AA"), including a connection test.
 - Lyrics come **straight from your Plex server**: Plex Pass lyrics (LyricFind) as well as LRC files.
 - **Offline cache.** Every loaded lyric is stored on the phone and reused next time, even without network or a configured server. While a song plays, the lyrics of the next three songs in the queue are loaded in the background, so a dead zone on the road doesn't cost you lyrics. Songs without lyrics are remembered for 7 days before the server is asked again. The cache holds up to 2000 songs (roughly 5–10 MB, least recently played go first) and can be cleared in the settings dialog.
@@ -96,16 +97,19 @@ Plexamp's React Native UI reports the playback state to an Android media session
 2. A 200 ms tick determines the current line from the playback position.
 3. When the line changes, the media session gets a new title and subtitle. This only happens while Android Auto is connected.
 
+The Android Auto browse pages are also built by Plexamp's JavaScript and handed to Java as JSON (`AndroidCarBridge.completeScreen`). An artist page loads its albums with `/library/sections/<id>/all?type=9&artist.id=<id>`; `PopularTracks` spots that query and adds an entry whose ID is just `source` + `/library/sections/<id>/all?type=10&artist.id=<id>&group=title&sort=ratingCount:desc&limit=50`. Plexamp's generic loader opens that like any other list, and playback runs through Plexamp itself.
+
 | Path | Contents |
 |---|---|
 | `src/…/LyricsCore.java` | server requests, Plex XML and LRC parsers (plain Java, testable) |
 | `src/…/LyricsCache.java` | offline cache on the phone: one file per song, negative entries, LRU limit (plain Java, testable) |
 | `src/…/LyricsHook.java` | Android Auto display, Off/On/Expanded button, Android Auto detection |
 | `src/…/LyricsSettings.java` | settings dialog and app-icon shortcut |
+| `src/…/PopularTracks.java` | adds the "Popular Tracks" entry to Android Auto artist pages (plain Java, testable) |
 | `src/…/I18n.java` | picks German or English based on the phone language |
 | `stubs/` | placeholder signatures of Plexamp, Media3 and Guava classes, for compiling only |
-| `test/` | self-tests: parsers, requests against a test server, input validation, languages, offline cache |
-| `build/patch_smali.py` | hooks in `TreblePlayer`, `MainActivity`, `CustomActions`, `PlexampSessionCallback` |
+| `test/` | self-tests: parsers, requests against a test server, input validation, languages, offline cache, popular tracks |
+| `build/patch_smali.py` | hooks in `TreblePlayer`, `MainActivity`, `CustomActions`, `PlexampSessionCallback`, `AndroidCarBridge` |
 | `build/fetch-tools.sh` | downloads the build tools |
 | `build.sh` | the complete build |
 
