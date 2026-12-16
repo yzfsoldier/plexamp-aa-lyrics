@@ -51,6 +51,7 @@ public class T7 {
         ok(entry.contains("\"title\":\"Beliebte Titel\""), "German title on a German phone");
         ok(entry.contains("\"container\":true") && entry.contains("\"playable\":false"), "entry is a browsable folder");
         ok(entry.contains("\"thumb\":\"Charts\""), "uses Plexamp's built-in charts icon");
+        ok(entry.contains("\"type\":\"track\""), "type track -> list row like Shuffle Play (playlist would be a grid tile)");
         String expectedKey = "/library/sections/3/all?type=10&artist.id=4711&group=title&sort=ratingCount:desc&limit=50";
         ok(entry.contains("\"key\":\"" + expectedKey + "\""), "key = artist's tracks sorted by popularity");
 

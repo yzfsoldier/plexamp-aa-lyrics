@@ -109,7 +109,7 @@ public final class PopularTracks {
                     + "\"title\":" + jsonString(title()) + ","
                     + "\"subtitle\":\"\","
                     + "\"thumb\":\"Charts\","          // Plexamp's built-in "charts" car icon
-                    + "\"type\":\"playlist\","         // list style in Android Auto
+                    + "\"type\":\"track\","            // drawn as a list row like "Shuffle Play" / "Artist Radio"
                     + "\"container\":true,"
                     + "\"playable\":false"
                     + "},";
